@@ -1,0 +1,74 @@
+/*-
+ * crt0.s — i386 C runtime startup for 386BSD
+ *
+ * At program entry (from the kernel):
+ *   %esp points to the argument frame
+ *   The stack contains: argc, argv[0..argc-1], NULL, envp[0..n], NULL
+ *   %ebp is 0 (set by kernel's setregs)
+ *
+ * crt0 responsibilities:
+ *   1. Set up a proper stack frame
+ *   2. Extract argc, argv, environ
+ *   3. Call _main(argc, argv, environ)
+ *   4. Call _exit() with main's return value
+ */
+
+	.text
+	.align	2
+	.globl	start
+	.globl	_main
+	.globl	_exit
+	.globl	_environ
+
+start:
+	/* Set up frame: push saved %ebp (0) */
+	pushl	%ebp
+	movl	%esp,%ebp
+
+	/*
+	 * Stack layout after pushl:
+	 *   %ebp+0:  saved %ebp (0)
+	 *   %ebp+4:  return address (kernel's)
+	 *   %ebp+8:  argc
+	 *   %ebp+12: argv[0]
+	 *   %ebp+16: argv[1]
+	 *   ...
+	 */
+
+	/* Extract argc */
+	movl	8(%ebp),%eax		# argc
+	movl	%eax,-4(%ebp)		# save on stack
+
+	/* argv = %ebp+12 */
+	leal	12(%ebp),%ebx		# &argv[0]
+	movl	%ebx,-8(%ebp)		# save argv
+
+	/*
+	 * Find envp: scan past the argv array.
+	 * argv[argc] == NULL.
+	 */
+	movl	%ebx,%ecx		# &argv[0]
+1:	cmpl	$0,(%ecx)		# argv[i] == NULL ?
+	je	2f
+	addl	$4,%ecx			# next argv entry
+	jmp	1b
+2:	/* %ecx points to the NULL after argv */
+	addl	$4,%ecx			# skip NULL, now points to envp[0]
+	movl	%ecx,-12(%ebp)		# save envp
+	movl	%ecx,_environ		# store global environ
+
+	/* Call main(argc, argv, envp) */
+	pushl	-12(%ebp)		# envp
+	pushl	-8(%ebp)		# argv
+	pushl	-4(%ebp)		# argc
+	call	_main
+	addl	$12,%esp		# pop arguments
+
+	/* Call exit(main's return value) */
+	pushl	%eax
+	call	_exit
+	/* exit() should not return */
+
+	.data
+_environ:
+	.long	0

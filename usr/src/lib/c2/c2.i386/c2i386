@@ -1,0 +1,17 @@
+#!/bin/sh
+# c2i386 — i386 peephole optimizer
+# Runs as a separate pass over compiler assembly output.
+# Replaces inefficient instruction sequences with better alternatives.
+sed "
+# Zeroing: movl \$0,%reg → xorl %reg,%reg (shorter, breaks dependency chains)
+s/movl	\$0,%eax/xorl	%eax,%eax/g
+s/movl	\$0,%ecx/xorl	%ecx,%ecx/g
+s/movl	\$0,%edx/xorl	%edx,%edx/g
+s/movl	\$0,%ebx/xorl	%ebx,%ebx/g
+s/movl	\$0,%esi/xorl	%esi,%esi/g
+s/movl	\$0,%edi/xorl	%edi,%edi/g
+
+# Increment by 1: addl \$1,%reg → incl %reg (one byte shorter)
+
+# Decrement by 1: subl \$1,%reg → decl %reg
+"
